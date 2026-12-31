@@ -14,9 +14,7 @@ If you want to use this addon with the **Ultimate Birds** deck, follow the one-t
 
 ## Using the editor
 
-In Anki Desktop, open a card in Review or Browser Preview and press **Ctrl+Alt+P**. You can also choose **Tools → Species Photo Editor → Manage photographs** or simply right click the photograph and choose **Replace photograph**.
-
-1. Select a current photograph in the upper gallery.
+1. In Anki Desktop, open a card in Review or Browser Preview and press **Ctrl+Alt+P**. You can also choose **Tools → Species Photo Editor → Manage photographs** or simply right click the photograph and choose **Replace photograph**. Select a current photograph in the upper gallery.
 2. Browse the alternatives in the lower gallery. Double-click a photograph to inspect the full size image in a browser window. 
 ![Open](https://github.com/tobiasdmorris/Anki_Species_Photo_Editor/blob/main/GIFs/1_Open.gif?raw=true)
 
@@ -63,4 +61,4 @@ The blacklist is local to your computer and shared across profiles by taxon ID. 
 
 ## Acknowledgements
 
-The image-selection workflow follows [anki-animals](https://github.com/Bjoe60/anki-animals). The add-on is independent of the original shared decks.
+The image-selection workflow follows [anki-animals](https://github.com/Bjoe60/anki-animals). This add-on is independent of the original shared decks.

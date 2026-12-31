@@ -1,0 +1,9 @@
+{
+  "batch_cache_path": "",
+  "replacement_sizes": [
+    "large",
+    "medium",
+    "small"
+  ],
+  "included_values": null
+}

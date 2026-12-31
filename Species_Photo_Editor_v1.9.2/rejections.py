@@ -53,13 +53,21 @@ def rejected_ids(taxon):
     finally:
         db.close()
 
-def record_rejections(taxon, ids):
+def update_rejections(taxon, added=(), removed=()):
     db = open_state()
     try:
         with db:
-            db.executemany('INSERT OR IGNORE INTO rejected_photos VALUES (?,?)', [(str(taxon), str(p)) for p in ids])
+            db.executemany('INSERT OR IGNORE INTO rejected_photos VALUES (?,?)',
+                           [(str(taxon), str(p)) for p in added])
+            db.executemany('DELETE FROM rejected_photos WHERE taxon=? AND photo=?',
+                           [(str(taxon), str(p)) for p in removed])
     finally:
         db.close()
+
+
+def record_rejections(taxon, ids):
+    update_rejections(taxon, added=ids)
+
 
 def clear_rejections(taxon):
     db = open_state()

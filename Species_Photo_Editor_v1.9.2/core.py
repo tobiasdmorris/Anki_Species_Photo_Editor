@@ -140,9 +140,9 @@ def top_ranked_candidate(taxon, entries, cache_path, blocked=filters.DEFAULT):
     )
 
 
-def rank_candidates(photos, entries, taxon, pending_rejections=()):
+def rank_candidates(photos, entries, taxon, pending_rejections=(), pending_unblocks=()):
     existing = entry_ids(';;'.join(entries))
-    blocked = rejected_ids(taxon) | set(pending_rejections)
+    blocked = (rejected_ids(taxon) - set(pending_unblocks)) | set(pending_rejections)
     counts = Counter(p.get('contributor') for key, p in photos.items() if key in existing)
     groups = defaultdict(list)
     for key, photo in photos.items():

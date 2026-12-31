@@ -14,10 +14,11 @@ from aqt.qt import (QAction, QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel,
                     QColor, QPen, QRect, QEvent, QToolTip, QSizePolicy, pyqtSignal)
 from aqt.utils import showWarning, tooltip, askUser, openLink
 
-from . import core, engine, filters
+from . import core, engine, filters, recovery
+from .recovery_dialog import RecoveryDialog
 from .settings import SettingsDialog
 from .rejections import (STATE_PATH, entry_sources, entry_ids, photo_id,
-                         rejected_ids, record_rejections, clear_rejections)
+                         rejected_ids, record_rejections, update_rejections, clear_rejections)
 
 ROLE = Qt.ItemDataRole.UserRole
 ROWS = 2
@@ -365,6 +366,7 @@ class PhotoDialog(QDialog):
         self.original = note['Images']
         self.entries = core.split_gallery(self.original)
         self.pending = set()
+        self.unblocked = set()
         self.history = []
         self.photos = {}
         self.icons = {}
@@ -413,6 +415,7 @@ class PhotoDialog(QDialog):
         self.down = self.button(moves, 'Move later', lambda: self.move(1))
         self.delete = self.button(moves, 'Delete selected photo', self.delete_selected)
         moves.addStretch(1)
+        self.recover = self.button(moves, 'Recover blacklisted images…', self.recover_blacklisted)
         root.addSpacing(8)
 
         self.blocked = filters.settings(config)
@@ -625,7 +628,7 @@ class PhotoDialog(QDialog):
             showWarning('This photo does not have a browser-accessible URL.', parent=self)
 
     def ordered(self):
-        return core.rank_candidates(self.photos, self.entries, self.taxon, self.pending)
+        return core.rank_candidates(self.photos, self.entries, self.taxon, self.pending, self.unblocked)
 
     def selected_photo(self):
         item = self.candidates.currentItem()
@@ -637,6 +640,7 @@ class PhotoDialog(QDialog):
         self.replace.setEnabled(i >= 0 and selected and not self.busy)
         self.add.setEnabled(selected and not self.busy)
         self.delete.setEnabled(i >= 0 and not self.busy)
+        self.recover.setEnabled(not self.busy and not self.saving)
         self.up.setEnabled(i > 0 and not self.busy)
         self.down.setEnabled(0 <= i < len(self.entries) - 1 and not self.busy)
         self.undo.setEnabled(bool(self.history) and not self.busy)
@@ -654,7 +658,7 @@ class PhotoDialog(QDialog):
         label = 'iNaturalist · Research-grade alternatives'
         self.alternatives_heading.setText(label + (' · Scroll for more' if not self.auto_paused and (more_available or self.candidates.verticalScrollBar().maximum() > 0) else ''))
         self.full.setEnabled(selected)
-        self.save.setEnabled(';;'.join(self.entries) != self.original and not self.busy)
+        self.save.setEnabled(self.has_changes() and not self.busy)
 
     def render(self):
         ordered = self.ordered()
@@ -704,7 +708,7 @@ class PhotoDialog(QDialog):
         else:
             self.status.setText(
                 f'{len(ordered)} eligible alternatives loaded · showing {self.candidates.count()} · '
-                f'{len(self.entries)} gallery photos · {len(self.pending)} pending rejections' +
+                f'{len(self.entries)} gallery photos · {len(self.pending)} pending rejections · {len(self.unblocked)} pending recoveries' +
                 (' · No further API pages' if self.exhausted else '')
             )
         self.refresh_gallery_labels()
@@ -832,17 +836,19 @@ class PhotoDialog(QDialog):
         mw.taskman.run_in_background(fetch, done, uses_collection=False)
 
     def remember(self):
-        self.history.append((list(self.entries), set(self.pending), self.gallery.currentRow()))
+        self.history.append((list(self.entries), set(self.pending), set(self.unblocked), self.gallery.currentRow()))
 
     def mark_removed(self, entry):
         if self.reject_check.isChecked():
-            self.pending.update(entry_ids(entry))
+            identities = entry_ids(entry)
+            self.pending.update(identities)
+            self.unblocked.difference_update(identities)
 
     def change(self, photo, index):
         if not photo or self.busy:
             return
         try:
-            if photo['id'] in rejected_ids(self.taxon) | self.pending:
+            if photo['id'] in (rejected_ids(self.taxon) - self.unblocked) | self.pending:
                 raise ValueError('Photograph is blacklisted.')
             new = core.make_replacement(self.entries, index, photo, self.selected_variant())
         except ValueError as error:
@@ -887,9 +893,53 @@ class PhotoDialog(QDialog):
 
     def undo_edit(self):
         if self.history:
-            self.entries, self.pending, i = self.history.pop()
+            self.entries, self.pending, self.unblocked, i = self.history.pop()
             self.refresh_gallery(i)
             self.fetch_icons()
+
+    def recover_blacklisted(self):
+        if self.busy or self.saving:
+            return
+        try:
+            wanted = (rejected_ids(self.taxon) | self.pending) - self.unblocked
+            if not wanted:
+                tooltip('No blacklisted iNaturalist photos for this species.')
+                return
+            existing = entry_ids(';;'.join(self.entries))
+            metadata = {**self.photo_metadata, **self.photos}
+            size = self.selected_variant()
+            dialog = RecoveryDialog(self, self.taxon, self.scientific, wanted,
+                                    existing, metadata, size, self.cache_path)
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            action, identities = dialog.action, dialog.chosen
+            photos = dict(dialog.photos)
+            dialog.deleteLater()
+            if not accepted or not identities:
+                return
+            new = list(self.entries)
+            if action == 'restore':
+                for identity in identities:
+                    if identity in existing:
+                        continue
+                    entry = recovery.recover_entry(photos.get(identity), identity, size)
+                    if not entry:
+                        raise ValueError(f'Could not verify metadata for photo {identity}.')
+                    new.append(entry)
+                    existing.add(identity)
+            self.remember()
+            self.pending.difference_update(identities)
+            self.unblocked.update(identities)
+            self.entries = new
+            index = len(new) - 1 if action == 'restore' else self.gallery.currentRow()
+            self.refresh_gallery(index)
+            self.fetch_icons()
+        except Exception as error:
+            showWarning(f'Could not recover photographs: {error}', parent=self)
+
+    def has_changes(self):
+        value = ';;'.join(self.entries)
+        return bool(value != self.original or self.unblocked or
+                    (self.pending - entry_ids(value)))
 
     def open_photo(self):
         photo = self.selected_photo()
@@ -900,7 +950,7 @@ class PhotoDialog(QDialog):
         if self.busy or self.collection is not mw.col:
             return
         new = ';;'.join(self.entries)
-        if new == self.original:
+        if not self.has_changes():
             return
         # Apply only the captured note and field; concurrent changes abort.
         self.busy = True
@@ -912,6 +962,7 @@ class PhotoDialog(QDialog):
         note_id = self.note_id
         taxon = self.taxon
         pending = set(self.pending) - entry_ids(new)
+        unblocked = set(self.unblocked)
         def op(col):
             note = col.get_note(note_id)
             if note['Images'] != original or engine.plain(note['iNaturalist ID']) != taxon:
@@ -920,7 +971,7 @@ class PhotoDialog(QDialog):
             return col.update_note(note)
         def success(_changes):
             try:
-                record_rejections(taxon, pending)
+                update_rejections(taxon, added=pending, removed=unblocked)
             except Exception as error:
                 showWarning(f'Gallery saved, but blacklist update failed: {error}', parent=self)
             self.saving = False

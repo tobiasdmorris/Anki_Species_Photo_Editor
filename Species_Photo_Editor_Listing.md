@@ -4,7 +4,7 @@ Choose which photographs appear on your species identification cards. Compare th
 
 ## Compatible decks
 
-The editor supports the animal, plant and fungus decks by Anki user Bjoe. The original Ultimate Birds deck is not natively compatible.
+The editor supports [**The Animal Deck**](https://ankiweb.net/shared/info/934600214), [**The Plant Deck**](https://ankiweb.net/shared/info/1824327532) and [**The Fungus Deck**](https://ankiweb.net/shared/info/380167559) by Anki user Bjoe. The original [**Ultimate Birds**](https://ankiweb.net/shared/info/331539617) deck is not natively compatible.
 
 - **iNaturalist ID** must contain a positive numeric taxon ID.
 - **Images** must use the Species gallery format: one image, a URL-encoded credit and a licence code separated by `|`, with entries separated by `;;`.
@@ -42,7 +42,7 @@ Use **Tools → Species Photo Editor → Photo settings** to choose display size
 
 ## One-time setup for Ultimate Birds
 
-This addon does not work natively with the **Ultimate Birds** deck as it uses a different format to the other decks. If you wish to do so, I have provided a setup script and instructions to convert your deck into a compatible format.
+This addon does not work natively with the [**Ultimate Birds**](https://ankiweb.net/shared/info/331539617) deck as it uses a different image format to the other decks. If you wish to modify the photographs in your bird deck, I have provided a setup script and instructions to convert it into a compatible format.
 
 1. First, export a collection backup with media and scheduling.
 2. In Anki Desktop, open **Tools → Manage Note Types → Birds → Fields**. Add a field named exactly `iNaturalist ID`. (Fields can be in any order).
